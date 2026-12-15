@@ -336,25 +336,28 @@ class HighResolutionNet(nn.Module):
         self.bn2 = nn.BatchNorm2d(64, momentum=BN_MOMENTUM)
         self.relu = nn.ReLU(inplace=False)
 
-        # frequency branch
-        self.conv1fre = nn.Conv2d(3, 64, kernel_size=3, stride=1, padding=1, bias=False)
-        self.bn1fre = nn.BatchNorm2d(64, momentum=BN_MOMENTUM)
-        self.conv2fre = nn.Conv2d(64, 64, kernel_size=3, stride=1, padding=1, bias=False)
-        self.bn2fre = nn.BatchNorm2d(64, momentum=BN_MOMENTUM)
-        self.laplacian = LaPlacianMs(in_c=64,gauss_ker_size=3,scale=[2,4,8])
+        # frequency branch: on by default (released HiFi-Net weights); FREQ_STEM False (seg_hrnet_config.py,
+        # backbone w18_small_v2_base) builds our baseline architecture without it.
+        self.use_freq_stem = config.get('FREQ_STEM', True)
+        if self.use_freq_stem:
+            self.conv1fre = nn.Conv2d(3, 64, kernel_size=3, stride=1, padding=1, bias=False)
+            self.bn1fre = nn.BatchNorm2d(64, momentum=BN_MOMENTUM)
+            self.conv2fre = nn.Conv2d(64, 64, kernel_size=3, stride=1, padding=1, bias=False)
+            self.bn2fre = nn.BatchNorm2d(64, momentum=BN_MOMENTUM)
+            self.laplacian = LaPlacianMs(in_c=64,gauss_ker_size=3,scale=[2,4,8])
 
-        # concat
-        self.concat_depth = CatDepth()
-        self.conv_1x1_merge = nn.Sequential(nn.Conv2d(128, 64,
-                                                  kernel_size=1, stride=1,
-                                                  bias=False,groups=2),
-                                        nn.BatchNorm2d(64),
-                                        nn.ReLU(inplace=True),
-                                        nn.Dropout(p=0.2)
-                                       )
-        # self.module_initializer = module_initializer()
-        # self.conv_1x1_merge = self.module_initializer(self.conv_1x1_merge)
-        self.conv_1x1_merge.apply(weights_init('kaiming'))
+            # concat
+            self.concat_depth = CatDepth()
+            self.conv_1x1_merge = nn.Sequential(nn.Conv2d(128, 64,
+                                                      kernel_size=1, stride=1,
+                                                      bias=False,groups=2),
+                                            nn.BatchNorm2d(64),
+                                            nn.ReLU(inplace=True),
+                                            nn.Dropout(p=0.2)
+                                           )
+            # self.module_initializer = module_initializer()
+            # self.conv_1x1_merge = self.module_initializer(self.conv_1x1_merge)
+            self.conv_1x1_merge.apply(weights_init('kaiming'))
 
         self.stage1_cfg = config['STAGE1']
         num_channels = self.stage1_cfg['NUM_CHANNELS'][0]
@@ -480,13 +483,14 @@ class HighResolutionNet(nn.Module):
         return nn.Sequential(*modules), num_inchannels
 
     def forward(self, x):
-        x_fre = self.conv1fre(x)
-        x_fre = self.bn1fre(x_fre)
-        x_fre = self.relu(x_fre)
-        x_fre = self.laplacian(x_fre)
-        x_fre = self.conv2fre(x_fre)
-        x_fre = self.bn2fre(x_fre)
-        x_fre = self.relu(x_fre)
+        if self.use_freq_stem:
+            x_fre = self.conv1fre(x)
+            x_fre = self.bn1fre(x_fre)
+            x_fre = self.relu(x_fre)
+            x_fre = self.laplacian(x_fre)
+            x_fre = self.conv2fre(x_fre)
+            x_fre = self.bn2fre(x_fre)
+            x_fre = self.relu(x_fre)
 
         x = self.conv1(x)
         x = self.bn1(x)
@@ -494,9 +498,10 @@ class HighResolutionNet(nn.Module):
         x = self.conv2(x)
         x = self.bn2(x)
         x = self.relu(x)
-        x = self.concat_depth(x, x_fre)
-        x = self.conv_1x1_merge(x)
-        x = self.layer1(x)  
+        if self.use_freq_stem:
+            x = self.concat_depth(x, x_fre)
+            x = self.conv_1x1_merge(x)
+        x = self.layer1(x)
 
         x_list = []
         for i in range(self.stage2_cfg['NUM_BRANCHES']):

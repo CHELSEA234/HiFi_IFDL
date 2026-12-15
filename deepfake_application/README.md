@@ -33,12 +33,12 @@ FF++_Face2Face_c40.h5
 ### Quick Start
 1. Setup the environment using ```environment.yml```, then put the pre-trained weights in ```FF++``` folder.
 2. Download the entire dataset or a small portion of datasets, for example ```FF++_original_c40.h5``` and ```FF++_Deepfakes_c40.h5```.
-3. Run `bash test.sh` after setting up the data path [here](https://github.com/CHELSEA234/HiFi_IFDL/blob/main/applications/deepfake_detection/test.py#L106).
-4. If you choose to run the small portion dataset (e.g., ```FF++_original_c40.h5``` and ```FF++_Deepfakes_c40.h5```), please comment this [link](https://github.com/CHELSEA234/HiFi_IFDL/blob/main/applications/deepfake_detection/test.py#L34)
+3. Run `bash test.sh` after setting up the data path [here](./test.py#L106).
+4. If you choose to run the small portion dataset (e.g., ```FF++_original_c40.h5``` and ```FF++_Deepfakes_c40.h5```), please comment this [link](./test.py#L34)
 
 ### Quick View of Code
 ```bash
-./deepfake_detection
+./deepfake_application
     ├── test.py (the inference code.)
     ├── test.sh (run the inference code.)
     ├── dataset_test.py (dataset tutorial)

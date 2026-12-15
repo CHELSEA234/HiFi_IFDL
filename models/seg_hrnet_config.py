@@ -49,9 +49,21 @@ HRNET.STAGE4.NUM_CHANNELS = [18, 36, 72, 144]
 HRNET.STAGE4.BLOCK = 'BASIC'
 HRNET.STAGE4.FUSE_METHOD = 'SUM'
 
+HRNET.FREQ_STEM = True
+HRNET_BASE = HRNET.clone()
+HRNET_BASE.FREQ_STEM = False
 
-def get_cfg_defaults():
-  """Get a yacs CfgNode object with default values for my_project."""
+BACKBONES = {'w18_small_v2': HRNET, 'w18_small_v2_base': HRNET_BASE}
+
+
+def get_cfg_defaults(backbone='w18_small_v2'):
+  """Get a yacs CfgNode object with default values for my_project.
+
+  backbone: 'w18_small_v2' (default, the released HiFi-Net) or 'w18_small_v2_base'
+  (our baseline architecture, no frequency stem).
+  """
+  if backbone not in BACKBONES:
+    raise ValueError('unknown backbone {!r}; choose from {}'.format(backbone, sorted(BACKBONES)))
   # Return a clone so that the defaults will not be altered
   # This is for the "local variable" use pattern
-  return HRNET.clone()
+  return BACKBONES[backbone].clone()

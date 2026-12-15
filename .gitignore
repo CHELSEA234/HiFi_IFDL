@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+viz_eval/
+TRAINING_PLAN.md

@@ -15,10 +15,8 @@ class BaseData(data.Dataset):
     def __init__(self, args):
         super(BaseData, self).__init__()
         self.crop_size = args.crop_size
-        ## demo dataset:
-        self.mani_data_dir = './data_dir'
-        ## the full dataset:
-        # self.mani_data_dir = './data'
+        self.benco_gt = getattr(args, 'benco_gt', False)
+        self.mani_data_dir = getattr(args, 'test_data_dir', None) or './data_dir'
         self.image_names = []
         self.image_class = []
         self.mask_names  = []
@@ -72,6 +70,10 @@ class BaseData(data.Dataset):
         '''
             return the binary mask.
         '''   
+        if self.benco_gt:
+            ## IMDL-BenCo (datasets/abstract_dataset.py): full-size GT, mean of the RGB channels > 127.5.
+            m = np.asarray(Image.open(mask_name).convert('RGB')).astype(np.float32).mean(axis=2) > 127.5
+            return torch.from_numpy(m.astype(np.float32))[None]
         mask = Image.open(mask_name).convert('L')
         mask = mask.resize(self.crop_size, resample=Image.BICUBIC)
         mask = np.asarray(mask)
@@ -171,6 +173,9 @@ class ValCasia(BaseData):
                     raise Exception('unknown class: {}'.format(content))
                 self.image_names.append(os.path.join(ddir, 'fake', content.strip()))
 
+        ## IMDL-BenCo scheme: the CASIA test set is CASIA v1 only (920); CASIA v2 is the Protocol-MVSS training data.
+        if self.benco_gt:
+            return
         ddir = os.path.join(self.mani_data_dir, 'CASIA/CASIA2')
         with open(join(ddir, 'fake.txt')) as f:
             contents = f.readlines()

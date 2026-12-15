@@ -19,6 +19,124 @@ import imageio
 import time
 import math
 import torch
+import os
+
+## Training data for localization.
+
+DATA_ROOT = './data_train/'
+SOURCES = {
+    'authentic':  ('authentic.txt',       'authentic',            True),
+    'splice':     ('splice_randmask.txt', 'splice_randmask/fake', False),
+    'inpainting': ('Inpainting.txt',      'Inpainting/fake',      False),
+    'copymove':   ('copy_move.txt',       'CopyMove',             False),
+}
+DEFAULT_SOURCES = list(SOURCES)
+HOLD_OUT = 900
+
+CAT_ROOT = DATA_ROOT                     # set by set_data_root (--data_root)
+CAT_LIST_DIR = join(os.path.dirname(os.path.abspath(__file__)), '..', 'data_lists', 'catnet')
+CAT_SOURCES = {
+    'fr_fake':   ('FR_train_list.txt',        'FR_valid_list.txt',        'FantasticReality/FantasticReality_v1/dataset/ColorFakeImages', 'npz',  5),
+    'fr_auth':   ('FR_auth_train_list.txt',   'FR_auth_valid_list.txt',   'FantasticReality/FantasticReality_v1/dataset/ColorRealImages', None,   0),
+    'compraise': ('compRAISE_train.txt',      'compRAISE_valid.txt',      'compRAISE/compRAISE',                                          None,   0),
+    'sp_coco':   ('sp_COCO_train_list.txt',   'sp_COCO_valid_list.txt',   'tampCOCO/tampCOCO',                                            'col2', 5),
+    'cm_coco':   ('cm_COCO_train_list.txt',   'cm_COCO_valid_list.txt',   'tampCOCO/tampCOCO',                                            'col2', 7),
+    'bcm_coco':  ('bcm_COCO_train_list.txt',  'bcm_COCO_valid_list.txt',  'tampCOCO/tampCOCO',                                            'col2', 7),
+    'bcmc_coco': ('bcmc_COCO_train_list.txt', 'bcmc_COCO_valid_list.txt', 'tampCOCO/tampCOCO',                                            'col2', 7),
+}
+CATNET_SOURCES = list(CAT_SOURCES)
+
+
+def cat_retrieve(name, train, num):
+    '''(image path, mask path or None, cls) entries of one CAT-Net source, repeated / cut to num.'''
+    train_list, valid_list, folder, mask_kind, cls = CAT_SOURCES[name]
+    root = join(CAT_ROOT, folder)
+    with open(join(CAT_LIST_DIR, train_list if train else valid_list)) as f:
+        lines = [l.strip() for l in f if l.strip()]
+    entries = []
+    for line in lines:
+        cols = line.split(',')
+        if mask_kind is None:
+            mask = None
+        elif mask_kind == 'npz':
+            mask = join(CAT_ROOT, 'FantasticReality/FantasticReality_v1/dataset/SegmentationFake',
+                        cols[0].replace('.jpg', '.npz'))
+        else:
+            mask = join(root, cols[1])
+        entries.append((join(root, cols[0]), mask, cls))
+    return _repeat(entries, num)
+
+CASIA2_ROOT = join(DATA_ROOT, 'CASIA2')   # set by set_data_root (--data_root)
+MVSS_SOURCES = ['casia2']
+
+
+def _casia_id(name):
+    return name.rsplit('.', 1)[0].replace('_gt', '').split('_')[-1]
+
+
+BENCO_TAMPCOCO = join(DATA_ROOT, 'tampCOCO', 'tampCOCO')
+BENCO_FR = join(DATA_ROOT, 'FantasticReality', 'FantasticReality_v1', 'dataset')
+BENCO_IMD = join(DATA_ROOT, 'IMD2020')
+BENCO_SOURCES = ['benco_casia2', 'benco_fr', 'benco_imd2020',
+                 'benco_sp_coco', 'benco_cm_coco', 'benco_bcm_coco', 'benco_bcmc_coco']
+_IMG_EXT = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.bmp')
+
+
+def benco_retrieve(name):
+    '''(image path, mask path, cls) entries of one IMDL-BenCo Protocol-CAT dataset, each image once.'''
+    if name == 'benco_casia2':
+        gt = {_casia_id(n): n for n in os.listdir(join(CASIA2_ROOT, 'Gt'))}
+        tps = sorted(n for n in os.listdir(join(CASIA2_ROOT, 'Tp')) if n.lower().endswith(_IMG_EXT))
+        return [(join(CASIA2_ROOT, 'Tp', n), join(CASIA2_ROOT, 'Gt', gt[_casia_id(n)]),
+                 5 if n.startswith('Tp_D_') else 7) for n in tps]
+    if name == 'benco_fr':
+        fakes = sorted(n for n in os.listdir(join(BENCO_FR, 'ColorFakeImages')) if n.lower().endswith(_IMG_EXT))
+        return [(join(BENCO_FR, 'ColorFakeImages', n),
+                 join(BENCO_FR, 'SegmentationFake', n.rsplit('.', 1)[0] + '.npz'), 5) for n in fakes]
+    if name == 'benco_imd2020':
+        with open(join(BENCO_IMD, 'fake.txt')) as f:
+            names = sorted(l.strip() for l in f if l.strip())
+        mask = lambda n: n.replace('.jpg', '_mask.png') if '.jpg' in n else n.replace('.png', '_mask.png')
+        out = [(join(BENCO_IMD, 'fake_img', n), join(BENCO_IMD, 'mask', mask(n)), 5) for n in names]
+        ## IMDL-BenCo asserts image and mask sizes are equal; the local copy has one pair that differs
+        ## (00030_fake.jpg: 404x281 image, 404x256 mask): such pairs are left out.
+        return [e for e in out if Image.open(e[0]).size == Image.open(e[1]).size]
+    kind = name.split('_')[1]                     # sp / cm / bcm / bcmc
+    with open(join(BENCO_TAMPCOCO, f'{kind}_COCO_list.txt')) as f:
+        rows = [l.strip().split(',')[:2] for l in f if l.strip()]
+    return [(join(BENCO_TAMPCOCO, a), join(BENCO_TAMPCOCO, b), 5 if kind == 'sp' else 7) for a, b in rows]
+
+
+def casia2_retrieve(train, num):
+    '''(image path, mask path, cls) entries of every CASIA v2 tampered image (5,123), repeated / cut to num.'''
+    if not train:
+        return []
+    tp = {_casia_id(n): n for n in os.listdir(join(CASIA2_ROOT, 'Tp'))}
+    gt = {_casia_id(n): n for n in os.listdir(join(CASIA2_ROOT, 'Gt'))}
+    entries = []
+    for k in sorted(tp):
+        name = tp[k]
+        entries.append((join(CASIA2_ROOT, 'Tp', name), join(CASIA2_ROOT, 'Gt', gt[k]),
+                        5 if name.startswith('Tp_D_') else 7))
+    return _repeat(entries, num)
+
+
+def set_data_root(root):
+    '''Point every training source at root (--data_root), in the layout described at DATA_ROOT.'''
+    global CAT_ROOT, CASIA2_ROOT, BENCO_TAMPCOCO, BENCO_FR, BENCO_IMD
+    CAT_ROOT = root
+    CASIA2_ROOT = join(root, 'CASIA2')
+    BENCO_TAMPCOCO = join(root, 'tampCOCO', 'tampCOCO')
+    BENCO_FR = join(root, 'FantasticReality', 'FantasticReality_v1', 'dataset')
+    BENCO_IMD = join(root, 'IMD2020')
+
+
+def _repeat(entries, num):
+    if num is None:                      # held-out validation: each image once
+        return entries
+    if len(entries) < num:
+        entries = entries * ((num // len(entries)) + 2)
+    return entries[-num:]
 
 class BaseData(data.Dataset):
     '''
@@ -27,8 +145,14 @@ class BaseData(data.Dataset):
     def __init__(self, args):
         super(BaseData, self).__init__()
         self.crop_size = args.crop_size
-        self.file_path = '/user/guoxia11/cvlshare/cvl-guoxia11/IMDL/REAL'
-        self.file_path_fake = '/user/guoxia11/cvlshare/cvl-guoxia11/IMDL/FAKE'     
+        self.sources = getattr(args, 'train_sources', None) or DEFAULT_SOURCES
+        self.aug = None
+        if getattr(args, 'aug', False) and getattr(self, 'is_train', False):
+            from utils.iml_aug import get_train_aug
+            self.aug = get_train_aug()
+        self.file_path = getattr(args, 'data_root', None) or DATA_ROOT
+        self.file_path_fake = self.file_path
+        set_data_root(self.file_path)
 
         # Real and Fake images.
         self.image_names = []
@@ -57,6 +181,8 @@ class BaseData(data.Dataset):
     def get_image(self, image_name, aug_index=None):
         '''transform the image.'''
         image = imageio.imread(image_name)
+        if image.ndim == 2:                      # grayscale (some CAT-Net source images)
+            image = np.stack([image] * 3, axis=-1)
         if image.shape[-1] == 4:
             image = self.rgba2rgb(image)
         image = self._resize_func(image)
@@ -197,6 +323,57 @@ class BaseData(data.Dataset):
         mask = self.generate_4masks(mask)
         return mask
 
+
+    @staticmethod
+    def _raw_rgb_uint8(image_name):
+        '''HxWx3 uint8, raw pixel order (no EXIF rotation; the CASIA v2 masks follow the raw pixels).'''
+        image = np.asarray(Image.open(image_name))
+        if image.ndim == 2:
+            image = np.stack([image] * 3, axis=-1)
+        if image.shape[-1] == 4:
+            image = BaseData.rgba2rgb(None, image)
+        return np.ascontiguousarray(image[:, :, :3]).astype(np.uint8)
+
+    def get_cat_item(self, entry):
+        '''image, 4 masks and HiFi labels of a CAT-Net source entry (image, mask path or None, cls).'''
+        image_name, mask_name, cls = entry
+        if self.aug is not None:
+            image = self._raw_rgb_uint8(image_name)
+            if mask_name is None:
+                mask = np.zeros(image.shape[:2], dtype=np.uint8)
+            elif mask_name.endswith('.npz'):
+                mask = ((np.load(mask_name)['arr_0'].squeeze() > 0) * 255).astype(np.uint8)
+            else:
+                mask = ((np.asarray(Image.open(mask_name).convert('L')) > 0) * 255).astype(np.uint8)
+            out = self.aug(image=image, mask=mask)
+            image = torch.from_numpy(self._resize_func(out['image']).astype(np.float32) / 255.).permute(2, 0, 1)
+            masks = self.generate_4masks(out['mask'].astype(np.float32))
+            return image, masks, ([0, 0, 0, 0] if mask_name is None else [1, 1, 1, cls - 4])
+        image = self.get_image(image_name)
+        if mask_name is None:
+            return image, self.load_mask('', real=True), [0, 0, 0, 0]
+        if mask_name.endswith('.npz'):
+            mask = np.load(mask_name)['arr_0'].squeeze()
+        else:
+            mask = np.asarray(Image.open(mask_name).convert('L'))
+        mask = (mask > 0).astype(np.float32) * 255
+        return image, self.generate_4masks(mask), [1, 1, 1, cls - 4]
+
+    def _source_lists(self, train):
+        '''one image list per source; CAT-Net sources use their own train / valid lists.'''
+        lists = []
+        num = self.val_num if (train and not getattr(self, 'per_source', 0)) else None
+        for name in self.sources:
+            if name in BENCO_SOURCES:                
+                lists.append(_repeat(benco_retrieve(name), num) if train else [])
+            elif name in CAT_SOURCES:
+                lists.append(cat_retrieve(name, train, num))
+            elif name == 'casia2':
+                lists.append(casia2_retrieve(train, num))
+            else:
+                lists.append(self.img_retrieve(*SOURCES[name]))
+        return lists
+
     def get_cls(self, image_name):
         '''return the forgery/authentic cls given the image_name.'''
         if '/authentic/' in image_name:
@@ -248,8 +425,15 @@ class TrainData(BaseData):
     '''
     def __init__(self, args):
         self.is_train = True
-        self.val_num  = 90000
+        self.val_num  = getattr(args, 'images_per_source', 0) or 90000
+        self.per_source = getattr(args, 'per_source', 0)
         super(TrainData, self).__init__(args)
+        self.full_lists = self.image_class
+
+    def __len__(self):
+        if self.per_source:
+            return self.per_source * len(self.full_lists)
+        return len(self.image_names)
 
     def img_retrieve(self, file_text, file_folder, real=True):
         '''
@@ -268,10 +452,7 @@ class TrainData(BaseData):
 
         file_handler = open(data_text)
         contents = file_handler.readlines()
-        if self.is_train:
-            contents_lst = contents[:val_num]
-        else:
-            contents_lst = contents[val_num:]
+        contents_lst = contents[:-HOLD_OUT][:val_num]
 
         for content in contents_lst:
             if '.npy' not in content and 'mask' not in content:
@@ -292,7 +473,13 @@ class TrainData(BaseData):
             given the index, this function returns the image with the forgery mask
             this function calls get_image, get_mask for the image and mask torch tensor.
         '''
-        image_name = self.image_names[index]
+        if self.per_source:
+            image_name = random.choice(self.full_lists[index // self.per_source])
+        else:
+            image_name = self.image_names[index]
+        if isinstance(image_name, tuple):         # CAT-Net source entry
+            image, mask, return_res = self.get_cat_item(image_name)
+            return image, mask, return_res[0], return_res[1], return_res[2], return_res[3]
         cls = self.get_cls(image_name)
 
         # image and mask
@@ -304,13 +491,7 @@ class TrainData(BaseData):
 
     def _img_list_retrieve(self):
         '''Returns image list for different authentic and forgery image.'''
-        authentic_names = self.img_retrieve('authentic.txt', 'authentic')
-        splice_names     = self.img_retrieve('splice_randmask.txt', 'splice_randmask/fake',False)
-        inpainting_names = self.img_retrieve('Inpainting.txt', 'Inpainting/fake', False)
-        copymove_names   = self.img_retrieve('copy_move.txt', 'CopyMove', False)
-        STGAN_names   = self.img_retrieve('STGAN.txt', 'STGAN/fake', False)
-        FaShifter_names  = self.img_retrieve('FaShifter.txt', 'FaShifter', False)
-        return [authentic_names, splice_names, inpainting_names, copymove_names, STGAN_names, FaShifter_names]
+        return self._source_lists(train=True)
 
 class ValData(BaseData):
     '''
@@ -318,7 +499,7 @@ class ValData(BaseData):
     '''
     def __init__(self, args):
         self.is_train  = False
-        self.val_num   = 900
+        self.val_num   = HOLD_OUT
         super(ValData, self).__init__(args)
 
     def img_retrieve(self, file_text, file_folder, real=True):
@@ -338,7 +519,7 @@ class ValData(BaseData):
 
         file_handler = open(data_text)
         contents = file_handler.readlines()
-        for content in contents[-val_num:]:
+        for content in contents[-HOLD_OUT:]:
             if '.npy' not in content and 'mask' not in content:
                 img_name = content.strip()
                 img_name = join(data_path, img_name)
@@ -358,6 +539,9 @@ class ValData(BaseData):
             this function calls get_image, get_mask for the image and mask torch tensor.
         '''
         image_name = self.image_names[index]
+        if isinstance(image_name, tuple):         # CAT-Net source entry
+            image, mask, return_res = self.get_cat_item(image_name)
+            return image, mask, return_res[0], return_res[1], return_res[2], return_res[3], image_name[0]
         cls = self.get_cls(image_name)
 
         # image
@@ -368,6 +552,4 @@ class ValData(BaseData):
 
     def _img_list_retrieve(self):
         '''Returns image list for different authentic and forgery image.'''
-        STGAN_names   = self.img_retrieve('STGAN.txt', 'STGAN/fake', False)
-        FaShifter_names  = self.img_retrieve('FaShifter.txt', 'FaShifter', False)
-        return [STGAN_names, FaShifter_names]
+        return self._source_lists(train=False)

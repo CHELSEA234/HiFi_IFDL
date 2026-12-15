@@ -1,42 +1,69 @@
 # HiFi_IFDL
 
-This is the source code for our CVPR $2023$: "*Hierarchical Fine-Grained Image Forgery Detection and Localization*." [[Arxiv]](https://arxiv.org/pdf/2303.17111.pdf)
+This is the source code for our CVPR $2023$ paper: "*Hierarchical Fine-Grained Image Forgery Detection and Localization*." [[Arxiv]](https://arxiv.org/pdf/2303.17111.pdf)
 
 Authors: [Xiao Guo](https://scholar.google.com/citations?user=Gkc-lAEAAAAJ&hl=en), [Xiaohong Liu](https://jhc.sjtu.edu.cn/~xiaohongliu/), [Zhiyuan Ren](https://scholar.google.com/citations?user=Z1ltuXEAAAAJ&hl=en), [Steven Grosz](https://scholar.google.com/citations?user=I1wOjTYUyYAC&hl=en), [Iacopo Masi](https://iacopomasi.github.io/), [Xiaoming Liu](http://cvlab.cse.msu.edu/)
 
-<p align="center">
-  <img src="https://github.com/CHELSEA234/HiFi_IFDL/blob/main/figures/overview_4.png" alt="drawing" width="1000"/>
-</p>
+![drawing](https://github.com/CHELSEA234/HiFi_IFDL/blob/main/figures/overview_4.png)
 
-### <a name="update"></a> Updates.
-- [Sep 2024] 👏 The International Journal of Computer Vision (**IJCV**) has accepted the extended version of HiFi-Net, stay tuned~
-- [Aug 2024] The HiFi-Net is integrated into the DeepFake-o-meter v2.0 platform, which is a user-friendly public detection tool designed by the **University at Buffalo**. [[DeepFake-o-meter v2.0]](https://zinc.cse.buffalo.edu/ubmdfl/deep-o-meter/home_login) [[ArXiv]](https://arxiv.org/pdf/2404.13146)
-- [Jul. 2024] 👏 **ECCV2024** "Deepfake Explainer" paper [[ArXiv]](https://arxiv.org/pdf/2402.00126) reports HiFi-Net's deep fake detection performance and the source code is released [[link]](https://github.com/CHELSEA234/HiFi_IFDL/edit/main/applications/deepfake_detection).
-- [Sep 2023] The first version dataset can be acquired via this link: [Dataset Link](https://drive.google.com/drive/folders/1fwBEmW30-e0ECpCNNG3nRU6I9OqJfMAn?usp=sharing)
-- [June 2023] The extended version of our work has been submitted to one of the ~~Machine Learning Journals~~ IJCV.
-- **This GitHub will keep updated, please stay tuned~**
+### Updates
 
-### Short 5 Min Video 
-[![Please Click the Figure](https://github.com/CHELSEA234/HiFi_IFDL/blob/main/figures/architecture.png)](https://www.youtube.com/watch?v=FwS3X5xcj8A&list=LL&index=5)
+- [Sep 2024] 👏 The International Journal of Computer Vision (**IJCV**) has accepted the extended version of HiFi-Net
+- [Aug 2024] HiFi-Net has been integrated into the DeepFake-o-meter v2.0 platform, a user-friendly public detection tool designed by the **University at Buffalo**. [[DeepFake-o-meter v2.0]](https://zinc.cse.buffalo.edu/ubmdfl/deep-o-meter/home_login) [[ArXiv]](https://arxiv.org/pdf/2404.13146)
+- [Jul. 2024] 👏 **ECCV2024** "Deepfake Explainer" paper [[ArXiv]](https://arxiv.org/pdf/2402.00126) reports HiFi-Net's deepfake detection performance, and the source code is released [[link]](./deepfake_application).
+- [Sep 2023] The first version of the dataset can be acquired via this link: [Dataset Link](https://drive.google.com/drive/folders/1fwBEmW30-e0ECpCNNG3nRU6I9OqJfMAn?usp=sharing)
+- **This GitHub repository will be kept updated; please stay tuned~**
 
-### Usage on Manipulation Localization (_e.g._, Columbia, Coverage, CASIA, NIST16 and IMD2020)
-- To create your environment by
+### 1. Image Manipulation Localization (_e.g._, Columbia, Coverage, CASIA, NIST16 and IMD2020)
+
+#### 1.1 **Quick Start** 
+
+- Create your environment by running
   ```
   conda env create -f environment.yml
   ```
-  or mannually install `pytorch 1.11.0` and `torchvision 0.12.0` in `python 3.7.16`.
-- Go to [localization_weights_link](https://drive.google.com/drive/folders/1cxCoE2hjcDj4lLrJmGEbskzPRJfoDIMJ?usp=sharing) to download the weights from, and then put them in `weights`.
-- To apply the pre-trained model on images in the `./data_dir` and then obtain results in `./viz_eval`, please run
+
+  or manually install `pytorch 1.11.0` and `torchvision 0.12.0` in `python 3.7.16`.
+- Go to [localization_weights_link](https://drive.google.com/drive/folders/1cxCoE2hjcDj4lLrJmGEbskzPRJfoDIMJ?usp=sharing) to download the weights, and then put them in `weights`.
+- Quick usage of the localization model (same weights, pre-processing and outputs as `HiFi_Net_loc.py`):
+
+```python
+  from HiFi_Net_loc_api import HiFi_Net_Loc
+  from PIL import Image
+  import numpy as np
+
+  HiFi = HiFi_Net_Loc()   # initialize; loads weights/*/225000.pth
+  img_path = 'data_dir/columbia/4cam_splc/canong3_canonxt_sub_01.tif'
+
+  ## localization
+  binary_mask = HiFi.localize(img_path)                 # 256x256, as scored by HiFi_Net_loc.py
+  binary_mask = Image.fromarray((binary_mask*255.).astype(np.uint8))
+  binary_mask.save('pred_mask.png')
+```
+
+#### 1.2 **Inference**
+
+- To apply the pre-trained model to images in `./data_dir` and obtain results in `./viz_eval`, run
   ```
   bash HiFi_Net_loc.sh
   ```
+- Download the $5$ datasets via [link](https://drive.google.com/file/d/1RYXTg0Q82KEvkeOtaaR5AZ0FBx5219SY/view?usp=sharing) and unzip it in the repo root with `tar -xvf data.tar.gz` (this creates `./data`). Then, change `'./data_dir'` to `'./data'` in this [line](./utils/load_edata.py#L19) and run `bash HiFi_Net_loc.sh`. 
 - More quantitative and qualitative results can be found at: [csv](https://drive.google.com/drive/folders/12iS0ILb6ndXtdWjonByrgnejzuAvwCqp?usp=sharing) and [qualitative results](https://drive.google.com/drive/folders/1iZp6ciOHSbGq4EsC_AYl7zVK24gBtrd1?usp=sharing).
-- If you would like to generate the above result. Download $5$ datasets via [link](https://drive.google.com/file/d/1RYXTg0Q82KEvkeOtaaR5AZ0FBx5219SY/view?usp=sharing) and unzip it by `tar -xvf data.tar.gz`. Then, uncomment this [line](https://github.com/CHELSEA234/HiFi_IFDL/blob/main/utils/load_edata.py#L21) and run `HiFi_Net_loc.sh`. 
 
-### Usage on Detecting and Localization for the general forged content including GAN and diffusion-generated images:
-- This reproduces detection and localization results in the HiFi-IFDL dataset (Tab. 2 and Supplementary Fig.1)
+#### 1.3 **Training**
+
+- To try our training script, put CASIA v2 ([corrected ground truth](https://github.com/SunnyHaze/CASIA2.0-Corrected-Groundtruth)) in `./data_train/CASIA2/{Tp,Gt}` and the test sets (e.g., Columbia, Coverage, CASIA v1, NIST16 and IMD2020) in `./data`, then run
+  ```
+  bash train.sh
+  ```
+- The script trains for 200 epochs, then scores the last checkpoint on the test sets with the [IMDL-BenCo](https://github.com/scu-zjz/IMDLBenCo) metric (`runs/baseline_mvss/eval/val_log.csv`). Set `CKPT` in the script to score another checkpoint.
+
+### 2. General IFDL (including GAN- and diffusion-generated images)
+
+- This reproduces detection and localization results on the HiFi-IFDL dataset (Tab. 2).
 - Go to [HiFi_IFDL_weights_link](https://drive.google.com/drive/folders/1v07aJ2hKmSmboceVwOhPvjebFMJFHyhm?usp=sharing) to download the weights, and then put them in `weights`. 
-- The quick usage on HiFi_Net:
+- Quick usage of HiFi_Net:
+
 ```python
   from HiFi_Net import HiFi_Net 
   from PIL import Image
@@ -56,38 +83,58 @@ Authors: [Xiao Guo](https://scholar.google.com/citations?user=Gkc-lAEAAAAJ&hl=en
   binary_mask.save('pred_mask.png')
 ```
 
-### Quick Start of Source Code
+### 3. Source Code Structure
+
 A quick view of the code structure:
+
 ```bash
 ./HiFi_IFDL
-    ├── HiFi_Net_loc.py (localization files)
-    ├── HiFi_Net_loc.sh (localization evaluation)
-    ├── HiFi_Net.py (API for the user input image.)
-    ├── IMD_dataloader.py (call dataloaders in the utils folder)
-    ├── model (model module folder)
+    ├── HiFi_Net_loc.py (manipulation loc code)
+    ├── HiFi_Net_loc.sh (manipulation loc bash inference)
+    ├── HiFi_Net.py (General IFDL API for user-input images)
+    ├── HiFi_Net_loc_api.py (manipulation loc API for user-input images)
+    ├── IMD_dataloader.py 
+    ├── train.py 
+    ├── train.sh 
+    ├── models 
     │      ├── NLCDetection_pconv.py (partial convolution, localization, and classification modules)
+    │      ├── NLCDetection_loc.py (loc. module, used by HiFi_Net_loc.py and HiFi_Net_loc_api.py)
+    │      ├── NLCDetection_api.py (general IFDL module, used by HiFi_Net.py)
+    │      ├── NLCDetection_base.py (baseline architecture, used by train.py)
     │      ├── seg_hrnet.py (feature extractor based on HRNet)
-    │      ├── LaPlacianMs.py (laplacian filter on the feature map)
+    │      ├── LaPlacianMs.py (Laplacian filter on the feature map)
     │      ├── GaussianSmoothing.py (self-made smoothing functions)
     │      └── ...   
-    ├── utils (utils, dataloader, and localization loss class.)
+    ├── utils 
     │      ├── custom_loss.py (localization loss class and the real pixel center initialization)
     │      ├── utils.py
-    │      ├── load_data.py (loading training and val dataset.)
-    │      └── load_edata.py (loading inference dataset.)
-    ├── asset (folder contains sample images with their ground truth and predictions.)
-    ├── weights (put the pre-trained weights in.)
-    ├── center (The pre-computed `.pth` file for the HiFi-IFDL dataset.)
-    └── center_loc (The pre-computed `.pth` file for the localization task (Tab.3 in the paper).)
+    │      ├── benco_metric.py (IMDL-BenCo pixel F1 and AUC)
+    │      ├── iml_aug.py (training augmentation)
+    │      ├── load_data.py (loads training and validation datasets)
+    │      └── load_edata.py (loads inference datasets)
+    ├── deepfake_application (deepfake detection)
+    ├── asset (sample images with their ground truth and predictions)
+    ├── weights (put the pre-trained weights here)
+    ├── center (the pre-computed `.pth` file for the HiFi-IFDL dataset)
+    └── center_loc (the pre-computed `.pth` file for the localization task, Tab. 3 in the paper)
 ```
 
-### Reference
+### 4. Reference
+
 If you would like to use our work, please cite:
+
 ```Bibtex
-@inproceedings{hifi_net_xiaoguo,
+@inproceedings{hifi_net,
   author = { Xiao Guo and Xiaohong Liu and Zhiyuan Ren and Steven Grosz and Iacopo Masi and Xiaoming Liu },
   title = { Hierarchical Fine-Grained Image Forgery Detection and Localization },
   booktitle = { CVPR },
   year = { 2023 },
+}
+
+@inproceedings{ hifi_net_plus,
+  author = { Xiao Guo and Xiaohong Liu and Iacopo Masi and Xiaoming Liu },
+  title = { Language-guided Hierarchical Fine-grained Image Forgery Detection and Localization },
+  booktitle = { IJCV },
+  year = { 2024 },
 }
 ```
